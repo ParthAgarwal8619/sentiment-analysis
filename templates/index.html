@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TweetSense — Sentiment Analyzer</title>
+  <style>
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --card:     #1e2430;
+      --border:   #30363d;
+      --pos:      #6ee7b7;
+      --neg:      #f87171;
+      --neu:      #fbbf24;
+      --accent:   #58a6ff;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --radius:   12px;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;}
+
+    /* Header */
+    header{
+      background:linear-gradient(135deg,#1a2332 0%,#0d1117 100%);
+      border-bottom:1px solid var(--border);
+      padding:1.2rem 2rem;
+      display:flex;align-items:center;gap:1rem;
+    }
+    header .logo{font-size:2rem;}
+    header h1{font-size:1.4rem;font-weight:700;color:var(--accent);}
+    header p{font-size:.82rem;color:var(--muted);margin-top:2px;}
+    .hbadge{
+      margin-left:auto;display:flex;gap:.6rem;
+    }
+    .chip{
+      padding:.25rem .7rem;border-radius:999px;font-size:.72rem;font-weight:600;
+      background:rgba(88,166,255,.1);border:1px solid rgba(88,166,255,.3);color:var(--accent);
+    }
+    .chip.pos{background:rgba(110,231,183,.1);border-color:rgba(110,231,183,.3);color:var(--pos);}
+
+    /* Tabs */
+    .tabs{display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 2rem;background:var(--surface);}
+    .tab{
+      padding:.75rem 1.2rem;font-size:.88rem;cursor:pointer;border:none;background:none;
+      color:var(--muted);border-bottom:2px solid transparent;transition:all .2s;
+    }
+    .tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+    .tab:hover{color:var(--text);}
+
+    /* Panels */
+    .panel{display:none;max-width:960px;margin:1.5rem auto;padding:0 1.5rem;}
+    .panel.active{display:block;}
+
+    /* Cards */
+    .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.4rem;}
+    .card+.card{margin-top:1rem;}
+    .card-title{font-size:.82rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:1rem;}
+
+    /* Textarea */
+    .tweet-input{
+      width:100%;background:var(--surface);border:1px solid var(--border);
+      border-radius:8px;padding:.9rem 1rem;color:var(--text);font-size:.95rem;
+      resize:vertical;min-height:100px;transition:border-color .2s;font-family:inherit;
+    }
+    .tweet-input:focus{outline:none;border-color:var(--accent);}
+    .char-count{text-align:right;font-size:.78rem;color:var(--muted);margin-top:.3rem;}
+    .char-count.warn{color:var(--neg);}
+
+    /* Buttons */
+    .btn{
+      display:inline-flex;align-items:center;gap:.45rem;
+      padding:.6rem 1.3rem;border-radius:8px;font-size:.88rem;
+      font-weight:600;cursor:pointer;border:none;transition:opacity .15s,transform .1s;
+    }
+    .btn:active{transform:scale(.97);}
+    .btn:disabled{opacity:.4;cursor:not-allowed;}
+    .btn-primary{background:var(--accent);color:#0d1117;}
+    .btn-secondary{background:transparent;border:1px solid var(--border);color:var(--text);}
+    .btn-secondary:hover{border-color:var(--accent);}
+    .btn-row{display:flex;gap:.6rem;margin-top:.9rem;flex-wrap:wrap;}
+
+    /* Result */
+    #resultBox{display:none;margin-top:1rem;}
+    .result-hero{
+      display:flex;align-items:center;gap:1.2rem;
+      padding:1rem 1.2rem;border-radius:10px;
+      border:1px solid var(--border);background:var(--surface);
+      margin-bottom:1rem;
+    }
+    .result-emoji{font-size:2.8rem;line-height:1;}
+    .result-label{font-size:1.5rem;font-weight:700;text-transform:capitalize;}
+    .result-conf{font-size:.82rem;color:var(--muted);margin-top:3px;}
+
+    /* Probability bars */
+    .prob-row{display:flex;align-items:center;gap:.7rem;margin-bottom:.55rem;}
+    .prob-name{width:72px;font-size:.83rem;text-transform:capitalize;color:var(--muted);}
+    .prob-bar-bg{flex:1;background:rgba(255,255,255,.05);border-radius:999px;height:9px;overflow:hidden;}
+    .prob-fill{height:100%;border-radius:999px;transition:width .5s cubic-bezier(.4,0,.2,1);}
+    .prob-pct{width:40px;text-align:right;font-size:.78rem;font-variant-numeric:tabular-nums;}
+
+    /* VADER panel */
+    .vader-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-top:.8rem;}
+    .vader-item{
+      background:var(--surface);border:1px solid var(--border);
+      border-radius:8px;padding:.6rem .8rem;text-align:center;
+    }
+    .vader-item .val{font-size:1.1rem;font-weight:700;margin-bottom:2px;}
+    .vader-item .lbl{font-size:.72rem;color:var(--muted);}
+
+    /* Tokens */
+    .token-wrap{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem;}
+    .token{
+      background:rgba(88,166,255,.1);border:1px solid rgba(88,166,255,.2);
+      color:var(--accent);padding:.18rem .55rem;border-radius:4px;font-size:.8rem;font-family:monospace;
+    }
+
+    /* Batch */
+    #batchInput{
+      width:100%;background:var(--surface);border:1px solid var(--border);
+      border-radius:8px;padding:.9rem;color:var(--text);font-size:.88rem;
+      min-height:180px;resize:vertical;font-family:inherit;
+    }
+    #batchInput:focus{outline:none;border-color:var(--accent);}
+    #batchSummary{display:none;margin-top:1rem;}
+    .summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:1rem;}
+    .summary-card{
+      border-radius:10px;padding:.9rem;text-align:center;
+      border:1px solid var(--border);background:var(--surface);
+    }
+    .summary-card .big{font-size:1.6rem;font-weight:700;}
+    .summary-card .small{font-size:.78rem;color:var(--muted);margin-top:3px;}
+    #batchResults{margin-top:.75rem;}
+    .batch-row{
+      display:flex;align-items:flex-start;gap:.75rem;
+      padding:.65rem .8rem;border-radius:8px;background:var(--surface);
+      border:1px solid var(--border);margin-bottom:.4rem;font-size:.84rem;
+    }
+    .batch-emoji{font-size:1.3rem;line-height:1.4;flex-shrink:0;}
+    .batch-tweet{flex:1;color:var(--text);line-height:1.4;}
+    .batch-conf{font-size:.75rem;color:var(--muted);flex-shrink:0;margin-top:2px;}
+
+    /* History */
+    #historyList .h-row{
+      display:flex;align-items:flex-start;gap:.7rem;
+      padding:.7rem;background:var(--surface);border:1px solid var(--border);
+      border-radius:8px;margin-bottom:.4rem;
+    }
+    .h-row .h-emoji{font-size:1.3rem;flex-shrink:0;}
+    .h-row .h-tweet{font-size:.84rem;flex:1;}
+    .h-row .h-meta{font-size:.74rem;color:var(--muted);flex-shrink:0;text-align:right;}
+
+    /* Stats */
+    .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;}
+    .model-row{
+      display:flex;justify-content:space-between;align-items:center;
+      padding:.5rem .7rem;background:var(--surface);border-radius:6px;margin-bottom:.4rem;
+    }
+    .model-name{font-size:.85rem;}
+    .model-acc{font-weight:700;color:var(--pos);}
+
+    /* Spinner */
+    .spin{
+      width:16px;height:16px;border:2px solid rgba(88,166,255,.3);
+      border-top-color:var(--accent);border-radius:50%;animation:sp .6s linear infinite;display:none;
+    }
+    @keyframes sp{to{transform:rotate(360deg);}}
+
+    /* Empty */
+    .empty{color:var(--muted);font-size:.88rem;padding:1rem 0;text-align:center;}
+
+    footer{text-align:center;padding:2rem;font-size:.78rem;color:var(--border);}
+
+    @media(max-width:600px){
+      .vader-grid{grid-template-columns:repeat(2,1fr);}
+      .summary-grid{grid-template-columns:1fr;}
+      .stats-grid{grid-template-columns:1fr;}
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🐦</div>
+  <div>
+    <h1>TweetSense</h1>
+    <p>NLP-powered sentiment analysis — Positive · Negative · Neutral</p>
+  </div>
+  <div class="hbadge">
+    <span class="chip pos">{{ meta.best_model }}</span>
+    <span class="chip">{{ meta.accuracy }}% accuracy</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('single',this)">🔍 Single Tweet</button>
+  <button class="tab"        onclick="switchTab('batch',this)">📋 Batch Analyze</button>
+  <button class="tab"        onclick="switchTab('history',this);loadHistory()">🕑 History</button>
+  <button class="tab"        onclick="switchTab('stats',this);loadStats()">📊 Stats</button>
+</div>
+
+<!-- ══════════ SINGLE TWEET ══════════ -->
+<div class="panel active" id="panel-single">
+
+  <div class="card">
+    <div class="card-title">✍️ Enter Tweet</div>
+    <textarea class="tweet-input" id="tweetInput"
+      placeholder="Type or paste a tweet here… (e.g. I absolutely love this new update!)"
+      oninput="updateCount()" maxlength="280"></textarea>
+    <div class="char-count" id="charCount">0 / 280</div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="analyzeSingle()">
+        🔍 Analyze &nbsp;<div class="spin" id="sp1"></div>
+      </button>
+      <button class="btn btn-secondary" onclick="randomSample()">
+        🎲 Random Sample &nbsp;<div class="spin" id="sp2"></div>
+      </button>
+      <button class="btn btn-secondary" onclick="clearAll()">✕ Clear</button>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div id="resultBox">
+
+    <div class="card">
+      <div class="card-title">🧠 Prediction</div>
+      <div class="result-hero" id="resultHero">
+        <div class="result-emoji" id="resEmoji"></div>
+        <div>
+          <div class="result-label" id="resLabel" style="color:var(--pos)"></div>
+          <div class="result-conf"  id="resConf"></div>
+        </div>
+      </div>
+
+      <div id="probBars"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">⚡ VADER Cross-Check (Rule-based NLP)</div>
+      <div id="vaderCheck"></div>
+      <div class="vader-grid" id="vaderGrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🔤 Processed Tokens (after NLTK cleaning)</div>
+      <div id="tokensBox" class="token-wrap"></div>
+    </div>
+
+  </div><!-- /resultBox -->
+</div>
+
+<!-- ══════════ BATCH ══════════ -->
+<div class="panel" id="panel-batch">
+  <div class="card">
+    <div class="card-title">📋 Batch Tweet Analyzer</div>
+    <p style="font-size:.84rem;color:var(--muted);margin-bottom:.8rem;">
+      Paste up to 20 tweets — one per line. All will be analyzed together.
+    </p>
+    <textarea id="batchInput" placeholder="I love this product!&#10;This is terrible, worst experience ever.&#10;Just heard the news, not sure what to think."></textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="analyzeBatch()">
+        📋 Analyze All &nbsp;<div class="spin" id="sp3"></div>
+      </button>
+      <button class="btn btn-secondary" onclick="loadBatchSample()">📥 Load Sample</button>
+    </div>
+  </div>
+
+  <div id="batchSummary">
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div class="card">
+      <div class="card-title">Results</div>
+      <div id="batchResults"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ HISTORY ══════════ -->
+<div class="panel" id="panel-history">
+  <div class="card">
+    <div class="card-title">🕑 Recent Analyses</div>
+    <div id="historyList"><div class="empty">No tweets analyzed yet. Go analyze some!</div></div>
+  </div>
+</div>
+
+<!-- ══════════ STATS ══════════ -->
+<div class="panel" id="panel-stats">
+  <div class="stats-grid">
+    <div class="card">
+      <div class="card-title">🤖 Model Info</div>
+      <div id="modelInfo"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">📈 All Model Accuracies</div>
+      <div id="modelComparison"></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:1rem;">
+    <div class="card-title">🧪 NLP Pipeline Steps</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:.6rem;margin-top:.5rem;">
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">① Lowercase</div>
+        <div style="color:var(--muted);">Convert all text to lowercase</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">② URL / @mention removal</div>
+        <div style="color:var(--muted);">Strip URLs and @mentions with regex</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">③ Tokenization</div>
+        <div style="color:var(--muted);">NLTK word_tokenize splits text into words</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">④ Stopword removal</div>
+        <div style="color:var(--muted);">Remove common words (keep negations)</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">⑤ Lemmatization</div>
+        <div style="color:var(--muted);">WordNetLemmatizer reduces words to base form</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">⑥ TF-IDF (bigrams)</div>
+        <div style="color:var(--muted);">1+2-gram vectorization, 8000 features</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">⑦ Classification</div>
+        <div style="color:var(--muted);">Logistic Regression with softmax probs</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.7rem;font-size:.83rem;">
+        <div style="color:var(--accent);font-weight:600;margin-bottom:3px;">⑧ VADER check</div>
+        <div style="color:var(--muted);">Rule-based lexicon as a cross-reference</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>TweetSense · Built with Python, NLTK, scikit-learn, Flask · TF-IDF + Logistic Regression</footer>
+
+<script>
+const SENT_COLORS = {positive:"#6ee7b7", negative:"#f87171", neutral:"#fbbf24"};
+
+/* ── tab switching ── */
+function switchTab(id, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  el.classList.add('active');
+}
+
+/* ── char counter ── */
+function updateCount() {
+  const v = document.getElementById('tweetInput').value.length;
+  const el = document.getElementById('charCount');
+  el.textContent = v + ' / 280';
+  el.classList.toggle('warn', v > 240);
+}
+
+/* ── analyze single ── */
+async function analyzeSingle() {
+  const tweet = document.getElementById('tweetInput').value.trim();
+  if (!tweet) return;
+  setSpinner('sp1', true);
+  const r = await fetch('/analyze', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({tweet})
+  });
+  const d = await r.json();
+  setSpinner('sp1', false);
+  showResult(d);
+}
+
+/* ── random sample ── */
+async function randomSample() {
+  setSpinner('sp2', true);
+  const r = await fetch('/sample');
+  const d = await r.json();
+  setSpinner('sp2', false);
+  document.getElementById('tweetInput').value = d.tweet;
+  updateCount();
+  showResult(d);
+}
+
+function clearAll() {
+  document.getElementById('tweetInput').value = '';
+  updateCount();
+  document.getElementById('resultBox').style.display = 'none';
+}
+
+/* ── render result ── */
+function showResult(d) {
+  if (d.error) { alert(d.error); return; }
+  document.getElementById('resultBox').style.display = 'block';
+
+  const color = SENT_COLORS[d.sentiment];
+  document.getElementById('resEmoji').textContent = d.emoji;
+  document.getElementById('resLabel').textContent = d.sentiment;
+  document.getElementById('resLabel').style.color = color;
+  document.getElementById('resConf').textContent  = `Confidence: ${d.confidence}%`;
+
+  // prob bars
+  const sorted = Object.entries(d.probabilities).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('probBars').innerHTML = sorted.map(([name,pct],i)=>`
+    <div class="prob-row">
+      <span class="prob-name">${name}</span>
+      <div class="prob-bar-bg">
+        <div class="prob-fill" style="background:${SENT_COLORS[name]};width:0%"
+             data-w="${pct}"></div>
+      </div>
+      <span class="prob-pct" style="color:${SENT_COLORS[name]}">${pct}%</span>
+    </div>`).join('');
+  requestAnimationFrame(()=>{
+    document.querySelectorAll('.prob-fill').forEach(b=>b.style.width=b.dataset.w+'%');
+  });
+
+  // VADER
+  const v = d.vader;
+  const agree = v.label === d.sentiment;
+  document.getElementById('vaderCheck').innerHTML = `
+    <div style="font-size:.84rem;color:${agree?'var(--pos)':'var(--neu)'};margin-bottom:.4rem;">
+      VADER says: <strong>${v.label}</strong> — ${agree ? '✓ Agrees with model' : '⚠ Differs from model'}
+    </div>`;
+  document.getElementById('vaderGrid').innerHTML = `
+    <div class="vader-item"><div class="val" style="color:var(--pos)">${v.pos}%</div><div class="lbl">Positive</div></div>
+    <div class="vader-item"><div class="val" style="color:var(--neg)">${v.neg}%</div><div class="lbl">Negative</div></div>
+    <div class="vader-item"><div class="val" style="color:var(--neu)">${v.neu}%</div><div class="lbl">Neutral</div></div>
+    <div class="vader-item"><div class="val" style="color:${v.compound>=0?'var(--pos)':'var(--neg)'}">${v.compound}</div><div class="lbl">Compound</div></div>`;
+
+  // tokens
+  const tokens = d.clean_tokens.split(' ').filter(Boolean);
+  document.getElementById('tokensBox').innerHTML =
+    tokens.map(t=>`<span class="token">${t}</span>`).join('');
+}
+
+/* ── batch analyze ── */
+async function analyzeBatch() {
+  const raw = document.getElementById('batchInput').value.trim();
+  if (!raw) return;
+  const tweets = raw.split('\n').filter(t=>t.trim());
+  setSpinner('sp3', true);
+  const r = await fetch('/batch', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({tweets})
+  });
+  const d = await r.json();
+  setSpinner('sp3', false);
+  if (d.error) { alert(d.error); return; }
+  showBatch(d);
+}
+
+function loadBatchSample() {
+  document.getElementById('batchInput').value =
+`I love this product! Absolutely amazing experience 😍
+This is terrible, worst experience ever. Never again!
+Just heard the news, not sure what to think about it.
+Can't believe how good this is! Highly recommend to everyone
+Done with this service. Complete disaster, avoid at all costs.
+Saw a lot of people talking about this. Will look into it more.
+Best thing that happened to me this week! So happy 🎉
+Another terrible experience. Same old problems. Frustrating!
+There's a lot of debate around this. Both sides make fair points.
+Feeling so grateful today! Life is amazing and beautiful 🌟`;
+}
+
+function showBatch(d) {
+  const s = d.summary;
+  document.getElementById('summaryGrid').innerHTML = `
+    <div class="summary-card" style="border-color:rgba(110,231,183,.3)">
+      <div class="big" style="color:var(--pos)">${s.counts.positive} <small style="font-size:1rem">(${s.percent.positive}%)</small></div>
+      <div class="small">😊 Positive</div>
+    </div>
+    <div class="summary-card" style="border-color:rgba(248,113,113,.3)">
+      <div class="big" style="color:var(--neg)">${s.counts.negative} <small style="font-size:1rem">(${s.percent.negative}%)</small></div>
+      <div class="small">😡 Negative</div>
+    </div>
+    <div class="summary-card" style="border-color:rgba(251,191,36,.3)">
+      <div class="big" style="color:var(--neu)">${s.counts.neutral} <small style="font-size:1rem">(${s.percent.neutral}%)</small></div>
+      <div class="small">😐 Neutral</div>
+    </div>`;
+
+  document.getElementById('batchResults').innerHTML = d.results.map(r=>`
+    <div class="batch-row">
+      <div class="batch-emoji">${r.emoji}</div>
+      <div class="batch-tweet">
+        <div style="margin-bottom:3px;">${r.tweet}</div>
+        <div style="font-size:.75rem;color:${SENT_COLORS[r.sentiment]}">${r.sentiment} · ${r.confidence}%</div>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('batchSummary').style.display = 'block';
+}
+
+/* ── history ── */
+async function loadHistory() {
+  const r = await fetch('/history');
+  const d = await r.json();
+  const el = document.getElementById('historyList');
+  if (!d.length) { el.innerHTML = '<div class="empty">No tweets analyzed yet.</div>'; return; }
+  el.innerHTML = d.map(h=>`
+    <div class="h-row">
+      <div class="h-emoji">${h.emoji}</div>
+      <div class="h-tweet">
+        <div style="margin-bottom:2px;">${h.tweet}</div>
+        <div style="font-size:.75rem;color:${SENT_COLORS[h.sentiment]}">${h.sentiment} · ${h.confidence}%</div>
+      </div>
+      <div class="h-meta">${h.timestamp}</div>
+    </div>`).join('');
+}
+
+/* ── stats ── */
+async function loadStats() {
+  const r = await fetch('/stats');
+  const d = await r.json();
+  document.getElementById('modelInfo').innerHTML = `
+    <div class="model-row"><span>Best Model</span><span class="model-acc">${d.model}</span></div>
+    <div class="model-row"><span>Test Accuracy</span><span class="model-acc">${d.accuracy}%</span></div>
+    <div class="model-row"><span>TF-IDF Vocab Size</span><span class="model-acc">${d.vocab_size.toLocaleString()}</span></div>
+    <div class="model-row"><span>Tweets Analyzed</span><span class="model-acc">${d.total_analyzed}</span></div>`;
+  document.getElementById('modelComparison').innerHTML =
+    Object.entries(d.all_models).map(([name, acc])=>`
+      <div class="model-row">
+        <span style="font-size:.83rem">${name}</span>
+        <span class="model-acc">${acc}%</span>
+      </div>`).join('');
+}
+
+function setSpinner(id, on) {
+  document.getElementById(id).style.display = on ? 'inline-block' : 'none';
+}
+</script>
+</body>
+</html>
